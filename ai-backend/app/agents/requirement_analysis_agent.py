@@ -108,7 +108,7 @@ class RequirementAnalysisAgent:
             # Local Ollama models may be CPU-bound. Keep their output
             # budget smaller to reduce generation time.
             output_token_limit = (
-                2048 if "ollama" in provider_class_name else 4096
+                3072 if "ollama" in provider_class_name else 4096
             )
 
             response = provider.generate_response(
