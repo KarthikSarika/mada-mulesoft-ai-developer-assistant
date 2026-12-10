@@ -27,6 +27,9 @@ from app.agents.debugging_recommendation_agent import (
 from app.agents.requirement_analysis_agent import (
     RequirementAnalysisAgent
 )
+from app.agents.architecture_planning_agent import (
+    ArchitecturePlanningAgent
+)
 
 
 # ============================================================
@@ -42,6 +45,7 @@ MAX_HISTORY_MESSAGES = 4
 MAX_XML_SIZE = 2 * 1024 * 1024
 MAX_LOG_SIZE = 10 * 1024 * 1024
 MAX_REQUIREMENT_TEXT_CHARS = 10000
+MAX_ARCHITECTURE_SPEC_CHARS = 2 * 1024 * 1024
 
 ACTIVE_CONFIG = {
     "provider": None,
@@ -419,7 +423,88 @@ def run_requirement_analysis(requirement_text):
         "specification": specification
     }
 
+# ============================================================
+# ARCHITECTURE PLANNING
+# ============================================================
 
+def run_architecture_planning(requirement_specification):
+    """
+    Convert a structured Step 9 requirement specification
+    into a structured MuleSoft architecture plan.
+
+    Uses the currently configured AI provider and model.
+
+    This agent is read-only.
+    It does not create or modify project files.
+    """
+
+    if not isinstance(requirement_specification, dict):
+        raise ValueError(
+            "Requirement specification must be a JSON object."
+        )
+
+    if not requirement_specification:
+        raise ValueError(
+            "Requirement specification cannot be empty."
+        )
+
+    specification_size = len(
+        json.dumps(
+            requirement_specification,
+            ensure_ascii=False
+        )
+    )
+
+    if specification_size > MAX_ARCHITECTURE_SPEC_CHARS:
+        raise ValueError(
+            "Requirement specification exceeds the maximum "
+            "allowed size of 2 MB."
+        )
+
+    provider_id = ACTIVE_CONFIG.get("provider")
+    model = ACTIVE_CONFIG.get("model")
+
+    if not provider_id or not model:
+        raise RuntimeError(
+            "Configure an AI provider and model before "
+            "running architecture planning."
+        )
+
+    provider = get_active_provider()
+
+    architecture_agent = ArchitecturePlanningAgent()
+
+    result = architecture_agent.analyze(
+        requirement_specification,
+        provider,
+        model
+    )
+
+    if not isinstance(result, dict):
+        raise RuntimeError(
+            "Architecture Planning Agent returned an invalid response."
+        )
+
+    if not result.get("success"):
+        raise RuntimeError(
+            result.get("error")
+            or "Architecture planning could not be completed."
+        )
+
+    architecture_plan = result.get("architecture_plan")
+
+    if not isinstance(architecture_plan, dict):
+        raise RuntimeError(
+            "Architecture Planning Agent returned an invalid "
+            "architecture plan."
+        )
+
+    return {
+        "success": True,
+        "provider": provider_id,
+        "model": model,
+        "architecture_plan": architecture_plan
+    }
 # ============================================================
 # AI-POWERED LOG EXPLANATION
 # ============================================================
@@ -1012,6 +1097,78 @@ class MADARequestHandler(BaseHTTPRequestHandler):
             return
 
         # ----------------------------------------------------
+        # ARCHITECTURE PLANNING
+        # ----------------------------------------------------
+
+        if path == "/analyze/architecture":
+
+            requirement_specification = data.get(
+                "requirement_specification"
+            )
+
+            try:
+
+                result = run_architecture_planning(
+                    requirement_specification
+                )
+
+                self.send_json(200, {
+                    "success": True,
+                    "message": (
+                        "Architecture planning completed successfully."
+                    ),
+                    "result": result
+                })
+
+            except ValueError as error:
+
+                print(
+                    "[MADA] Architecture planning validation error:",
+                    str(error),
+                    flush=True
+                )
+
+                self.send_json(400, {
+                    "success": False,
+                    "error": str(error)
+                })
+
+            except RuntimeError as error:
+
+                # Display the actual provider or agent error
+                # in the backend terminal for diagnosis.
+                print(
+                    "[MADA] Architecture planning failed:",
+                    str(error),
+                    flush=True
+                )
+
+                self.send_json(502, {
+                    "success": False,
+                    "error": str(error)
+                })
+
+            except Exception as error:
+
+                # Log unexpected errors with their exception type.
+                print(
+                    "[MADA] Unexpected architecture planning error:",
+                    type(error).__name__,
+                    str(error),
+                    flush=True
+                )
+
+                self.send_json(502, {
+                    "success": False,
+                    "error": (
+                        "Architecture planning failed. "
+                        "Check the backend terminal for details."
+                    )
+                })
+
+            return
+
+        # ----------------------------------------------------
         # AI-POWERED MULE ANALYSIS
         # ----------------------------------------------------
 
@@ -1284,6 +1441,10 @@ def start_server():
     print(
         " Requirement Analysis: "
         "http://127.0.0.1:8000/analyze/requirements"
+    )
+    print(
+        " Architecture Planning: "
+        "http://127.0.0.1:8000/analyze/architecture"
     )
     print("----------------------------------------")
 
