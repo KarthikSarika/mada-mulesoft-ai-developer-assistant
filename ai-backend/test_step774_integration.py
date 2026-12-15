@@ -1,91 +1,49 @@
+import unittest
 
 from app.stdlib_server import analyze_log_content
 
 
-def main():
-
-    sample_log = """
+SAMPLE_LOG = """
 2026-12-03 10:30:04 ERROR DB:CONNECTIVITY
 2026-12-03 10:30:05 ERROR Database java.sql.SQLException: Connection refused
 """
 
-    result = analyze_log_content(
-        "database-test.log",
-        sample_log
-    )
 
-    print("\n========== STATIC ANALYSIS ==========")
+class LogAnalysisIntegrationTests(unittest.TestCase):
 
-    print("Total findings:", result["total_findings"])
+    @classmethod
+    def setUpClass(cls):
+        cls.result = analyze_log_content("database-test.log", SAMPLE_LOG)
 
-    for finding in result["findings"]:
-        print("Error codes:", finding["mule_error_codes"])
-        print("Java exceptions:", finding["java_exceptions"])
+    def test_static_analysis_finds_both_errors(self):
+        self.assertEqual(self.result["total_findings"], 2)
+        self.assertIn(
+            "DB:CONNECTIVITY", self.result["findings"][0]["mule_error_codes"]
+        )
+        self.assertIn(
+            "SQLException", self.result["findings"][1]["java_exceptions"][0]
+        )
 
-    print("\n========== DEBUGGING RECOMMENDATIONS ==========")
+    def test_debugging_recommendations_are_attached(self):
+        debugging = self.result["debugging_recommendations"]
+        self.assertEqual(debugging["findings_with_matched_rules"], 2)
+        self.assertEqual(debugging["findings_without_matched_rules"], 0)
 
-    debugging = result["debugging_recommendations"]
+    def test_every_recommendation_has_guidance(self):
+        for item in self.result["debugging_recommendations"]["recommendations"]:
+            self.assertTrue(item["possible_causes"])
+            self.assertTrue(item["components_to_inspect"])
+            self.assertTrue(item["troubleshooting_steps"])
+            self.assertTrue(item["verification_steps"])
 
-    print(
-        "Matched findings:",
-        debugging["findings_with_matched_rules"]
-    )
+    def test_unsupported_file_type_is_rejected(self):
+        with self.assertRaises(ValueError):
+            analyze_log_content("notes.pdf", SAMPLE_LOG)
 
-    print(
-        "Unmatched findings:",
-        debugging["findings_without_matched_rules"]
-    )
-
-    for recommendation in debugging["recommendations"]:
-
-        print("\nMatched rules:")
-        print(recommendation["matched_rules"])
-
-        print("\nPossible causes:")
-
-        for cause in recommendation["possible_causes"]:
-            print("-", cause)
-
-        print("\nComponents to inspect:")
-
-        for component in recommendation["components_to_inspect"]:
-            print("-", component)
-
-        print("\nTroubleshooting steps:")
-
-        for step in recommendation["troubleshooting_steps"]:
-            print("-", step)
-
-        print("\nVerification steps:")
-
-        for step in recommendation["verification_steps"]:
-            print("-", step)
-
-    # Assertions
-    assert result["total_findings"] == 2
-
-    assert "DB:CONNECTIVITY" in (
-        result["findings"][0]["mule_error_codes"]
-    )
-
-    assert "SQLException" in (
-        result["findings"][1]["java_exceptions"][0]
-    )
-
-    assert (
-        debugging["findings_with_matched_rules"] == 2
-    )
-
-    assert (
-        debugging["findings_without_matched_rules"] == 0
-    )
-
-    print("\nPASS: Static analysis works.")
-    print("PASS: DB:CONNECTIVITY extracted from logger.")
-    print("PASS: SQLException detected.")
-    print("PASS: Debugging agent integrated.")
-    print("PASS: Recommendations generated for both findings.")
+    def test_empty_log_is_rejected(self):
+        with self.assertRaises(ValueError):
+            analyze_log_content("empty.log", "   ")
 
 
 if __name__ == "__main__":
-    main()
+    unittest.main()

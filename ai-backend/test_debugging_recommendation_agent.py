@@ -1,11 +1,12 @@
-
+import unittest
 from copy import deepcopy
 
 from app.agents.debugging_recommendation_agent import (
-    DebuggingRecommendationAgent
+    DebuggingRecommendationAgent,
 )
 
-sample_analysis = {
+
+SAMPLE_ANALYSIS = {
     "source": "sample-db-error.log",
     "findings": [
         {
@@ -13,57 +14,57 @@ sample_analysis = {
             "severity": "HIGH",
             "mule_error_codes": ["DB:CONNECTIVITY"],
             "java_exceptions": ["java.sql.SQLException"],
-            "evidence": "DB:CONNECTIVITY java.sql.SQLException: Connection refused"
+            "evidence": "DB:CONNECTIVITY java.sql.SQLException: Connection refused",
         },
         {
             "id": "MADA-LOG-002",
             "severity": "HIGH",
             "mule_error_codes": [],
             "java_exceptions": ["java.lang.NullPointerException"],
-            "evidence": "Transform Message NullPointerException"
+            "evidence": "Transform Message NullPointerException",
         },
         {
             "id": "MADA-LOG-003",
             "severity": "HIGH",
             "mule_error_codes": [],
             "java_exceptions": [],
-            "evidence": "Unknown runtime error"
-        }
-    ]
+            "evidence": "Unknown runtime error",
+        },
+    ],
 }
 
-original = deepcopy(sample_analysis)
 
-agent = DebuggingRecommendationAgent()
-result = agent.analyze(sample_analysis)
+class DebuggingRecommendationAgentTests(unittest.TestCase):
 
-assert result["total_findings"] == 3
-assert result["findings_with_matched_rules"] == 2
-assert result["findings_without_matched_rules"] == 1
+    def setUp(self):
+        self.analysis = deepcopy(SAMPLE_ANALYSIS)
+        self.result = DebuggingRecommendationAgent().analyze(self.analysis)
 
-db = result["recommendations"][0]
+    def test_counts(self):
+        self.assertEqual(self.result["total_findings"], 3)
+        self.assertEqual(self.result["findings_with_matched_rules"], 2)
+        self.assertEqual(self.result["findings_without_matched_rules"], 1)
 
-assert "DB:CONNECTIVITY" in db["matched_rules"]
-assert "SQLException" in db["matched_rules"]
-assert db["possible_causes"]
-assert db["components_to_inspect"]
-assert db["troubleshooting_steps"]
-assert db["verification_steps"]
+    def test_database_recommendation(self):
+        db = self.result["recommendations"][0]
+        self.assertIn("DB:CONNECTIVITY", db["matched_rules"])
+        self.assertIn("SQLException", db["matched_rules"])
+        for key in ("possible_causes", "components_to_inspect",
+                    "troubleshooting_steps", "verification_steps"):
+            self.assertTrue(db[key], key)
 
-npe = result["recommendations"][1]
-assert "NullPointerException" in npe["matched_rules"]
+    def test_null_pointer_recommendation(self):
+        npe = self.result["recommendations"][1]
+        self.assertIn("NullPointerException", npe["matched_rules"])
 
-fallback = result["recommendations"][2]
-assert fallback["confidence"] == "low"
-assert fallback["troubleshooting_steps"]
+    def test_unknown_error_gets_low_confidence_fallback(self):
+        fallback = self.result["recommendations"][2]
+        self.assertEqual(fallback["confidence"], "low")
+        self.assertTrue(fallback["troubleshooting_steps"])
 
-assert sample_analysis == original
+    def test_input_is_not_modified(self):
+        self.assertEqual(self.analysis, SAMPLE_ANALYSIS)
 
-print("PASS: Database debugging recommendations")
-print("PASS: SQLException detection")
-print("PASS: NullPointerException recommendations")
-print("PASS: Unknown error fallback")
-print("PASS: Verification steps generated")
-print("PASS: Original analysis was not modified")
-print("Matched findings:", result["findings_with_matched_rules"])
-print("Unmatched findings:", result["findings_without_matched_rules"])
+
+if __name__ == "__main__":
+    unittest.main()

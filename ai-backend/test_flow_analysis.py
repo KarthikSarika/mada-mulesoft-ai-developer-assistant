@@ -1,34 +1,27 @@
+import unittest
+from pathlib import Path
 
 from app.agents.flow_analysis_agent import FlowAnalysisAgent
 
 
-def main():
+SAMPLE_XML = Path(__file__).resolve().parent / "sample-mule.xml"
 
-    xml_file = "sample-mule.xml"
 
-    agent = FlowAnalysisAgent()
+class FlowAnalysisTests(unittest.TestCase):
 
-    print("Starting MADA Flow Analysis Agent...")
+    def test_sample_mule_xml(self):
+        result = FlowAnalysisAgent().analyze_file(str(SAMPLE_XML))
 
-    analysis = agent.analyze_file(xml_file)
+        self.assertEqual(result["flow_count"], 1)
+        self.assertEqual(result["subflow_count"], 1)
 
-    print("\nStructured Analysis:\n")
+        names = [flow["name"] for flow in result["flows"]]
+        self.assertEqual(names, ["getEmployeeFlow", "fetchEmployeeSubflow"])
 
-    import json
-
-    print(
-        json.dumps(
-            analysis,
-            indent=4,
-            ensure_ascii=False
-        )
-    )
-
-    print("\n")
-
-    print(agent.get_report())
+        steps = {flow["name"]: flow["step_count"] for flow in result["flows"]}
+        self.assertEqual(steps["getEmployeeFlow"], 4)
+        self.assertEqual(steps["fetchEmployeeSubflow"], 1)
 
 
 if __name__ == "__main__":
-
-    main()
+    unittest.main()

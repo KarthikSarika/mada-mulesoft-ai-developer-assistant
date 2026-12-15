@@ -1,3 +1,4 @@
+import unittest
 
 from app.agents.mule_log_analyzer import MuleLogAnalyzer
 
@@ -19,82 +20,42 @@ java.lang.NullPointerException: Cannot invoke method on null
 """
 
 
-def run_tests():
+class MuleLogAnalyzerTests(unittest.TestCase):
 
-    analyzer = MuleLogAnalyzer()
+    @classmethod
+    def setUpClass(cls):
+        cls.analyzer = MuleLogAnalyzer()
+        cls.result = cls.analyzer.analyze_content(
+            SAMPLE_LOG, "sample-mule-runtime.log"
+        )
+        cls.codes = set()
+        cls.exceptions = set()
+        for finding in cls.result["findings"]:
+            cls.codes.update(finding["mule_error_codes"])
+            cls.exceptions.update(finding["java_exceptions"])
 
-    result = analyzer.analyze_content(
-        SAMPLE_LOG,
-        "sample-mule-runtime.log"
-    )
+    def test_findings_are_detected(self):
+        self.assertGreaterEqual(self.result["total_findings"], 4)
 
-    print("=" * 60)
-    print("MADA STEP 7.2 - LOG ANALYZER TEST")
-    print("=" * 60)
+    def test_log_levels_are_summarised(self):
+        self.assertIn("ERROR", self.result["log_level_summary"])
+        self.assertIn("FATAL", self.result["log_level_summary"])
 
-    print("\nTotal lines:")
-    print(result["total_lines"])
+    def test_mule_error_codes_are_extracted(self):
+        for code in ("DB:CONNECTIVITY", "HTTP:TIMEOUT", "MULE:EXPRESSION"):
+            self.assertIn(code, self.codes)
 
-    print("\nParsed entries:")
-    print(result["parsed_entries"])
-
-    print("\nLog level summary:")
-    print(result["log_level_summary"])
-
-    print("\nTotal findings:")
-    print(result["total_findings"])
-
-    print("\nSeverity summary:")
-    print(result["severity_summary"])
-
-    print("\nDetected error codes:")
-
-    detected_codes = []
-
-    for finding in result["findings"]:
-
-        detected_codes.extend(
-            finding["mule_error_codes"]
+    def test_java_exceptions_are_extracted(self):
+        self.assertTrue(
+            any("NullPointerException" in item for item in self.exceptions)
+        )
+        self.assertTrue(
+            any("SQLException" in item for item in self.exceptions)
         )
 
-    print(sorted(set(detected_codes)))
-
-    print("\nDetected Java exceptions:")
-
-    detected_exceptions = []
-
-    for finding in result["findings"]:
-
-        detected_exceptions.extend(
-            finding["java_exceptions"]
-        )
-
-    print(sorted(set(detected_exceptions)))
-
-    print("\nDetailed report:")
-    print(analyzer.get_report())
-
-    # Basic validation checks.
-
-    assert result["total_findings"] >= 4
-
-    assert "ERROR" in result["log_level_summary"]
-
-    assert "FATAL" in result["log_level_summary"]
-
-    assert "DB:CONNECTIVITY" in detected_codes
-
-    assert "HTTP:TIMEOUT" in detected_codes
-
-    assert "MULE:EXPRESSION" in detected_codes
-
-    assert any(
-        "NullPointerException" in item
-        for item in detected_exceptions
-    )
-
-    print("\nALL BASIC TESTS PASSED")
+    def test_report_can_be_generated(self):
+        self.assertTrue(self.analyzer.get_report())
 
 
 if __name__ == "__main__":
-    run_tests()
+    unittest.main()
