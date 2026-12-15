@@ -36,7 +36,7 @@ MADA is designed around specialized agents and a modular backend.
 5. **Static Analysis Agents:** Analyze Mule XML, flows, connectors, DataWeave and error handling.
 6. **Runtime Debugging Agents:** Parse Mule runtime logs, identify findings and provide debugging recommendations.
 7. **Requirement Analysis Agent:** Converts natural-language requirements into a structured, evidence-based requirement specification.
-8. **Architecture Planning Agent:** Planned component for converting approved requirements into MuleSoft architecture and implementation blueprints.
+8. **Architecture Planning Agent:** Converts a structured requirement specification into a traceable MuleSoft architecture proposal. It is read-only and does not approve its own plan.
 9. **Controlled Tool Layer:** Planned capability for approval-based project changes, validation and testing.
 
 ### High-Level Architecture
@@ -67,7 +67,7 @@ MADA is designed around specialized agents and a modular backend.
                                   |
                                   v
                          Architecture Planning
-                              (Upcoming)
+                             (Implemented)
                                   |
                                   v
                          Approval-Based Generation
@@ -83,7 +83,7 @@ MADA is designed around specialized agents and a modular backend.
 | SWT / JFace | Desktop user interface |
 | Python 3.13 | AI backend |
 | Python Standard Library | HTTP server and backend services |
-| XML / ElementTree | Mule XML parsing |
+| XML / ElementTree + defusedxml | Mule XML parsing with protection against unsafe XML |
 | DataWeave | MuleSoft data transformation |
 | Ollama | Local AI model integration |
 | Groq | Cloud AI provider |
@@ -111,6 +111,7 @@ MADA is designed around specialized agents and a modular backend.
 - Beginner-friendly MuleSoft explanations.
 - Conversation history management.
 - Configurable AI provider and model.
+- Sensitive-data redaction of project context before it is sent to an AI provider.
 
 ### 3. Mule Project and XML Analysis
 
@@ -124,6 +125,7 @@ MADA is designed around specialized agents and a modular backend.
 - Unified Mule project analysis.
 - Markdown analysis report generation.
 - AI-powered analysis explanations.
+- Rejection of XML files that contain DOCTYPE or ENTITY declarations.
 
 ### 4. Evidence-Based Issue Detection
 
@@ -177,6 +179,32 @@ The agent also performs deterministic completeness checks and identifies when re
 
 **Important:** Requirement analysis is read-only. It does not create or modify MuleSoft project files.
 
+### 7. Architecture Planning Agent
+
+The Architecture Planning Agent converts a structured requirement specification into a MuleSoft architecture proposal.
+
+The architecture plan covers:
+
+- API-led architecture.
+- Mule applications.
+- Flows and subflows.
+- Connectors.
+- DataWeave transformations.
+- Error handling.
+- Security design.
+- Architecture decisions.
+
+Each architecture item is marked as requirement-driven, a recommendation, an assumption or unresolved, and carries evidence type (explicit, inferred or unknown) and confidence information.
+
+The agent also provides:
+
+- Requirement-to-architecture traceability.
+- Preservation of missing information and clarification questions from the requirement specification.
+- A readiness status: `completed`, `needs_clarification`, `provisional` or `blocked`.
+- Validation of the AI response, including rejection of malformed sections, invalid enum values and references to unknown requirements.
+
+**Important:** Architecture planning is read-only. It does not create or modify MuleSoft project files, does not deploy applications and does not approve its own architecture.
+
 ## Backend API Endpoints
 
 The Python backend currently provides the following HTTP endpoints:
@@ -194,10 +222,30 @@ The Python backend currently provides the following HTTP endpoints:
 | `POST /analyze/ai` | Generate AI-powered analysis explanations |
 | `POST /analyze/log` | Analyze Mule runtime logs |
 | `POST /analyze/requirements` | Generate a structured requirement specification |
+| `POST /analyze/architecture` | Generate an architecture plan from a requirement specification |
 
 The backend runs locally on:
 
 `http://127.0.0.1:8000`
+
+### Request requirements
+
+To protect the local backend from web pages and other untrusted callers:
+
+- Every request must use the host `127.0.0.1` or `localhost`. Other `Host` headers are rejected with `403`.
+- Every `POST` request must send `Content-Type: application/json`, including `POST /chat/clear`. Other content types are rejected with `415`.
+
+Clients such as the Eclipse plugin must follow these rules.
+
+## Installing Dependencies
+
+The backend uses the Python standard library plus `defusedxml`.
+
+```powershell
+python -m pip install -r requirements.txt
+```
+
+If `pip.exe` is blocked on your machine by an application control policy, running pip through Python as shown above avoids the problem.
 
 ## Running the Python Backend
 
@@ -243,31 +291,49 @@ Configure an AI provider through the provider configuration endpoint before usin
 | 6 | Evidence-based issue detection | Completed |
 | 7 | Mule runtime log analysis and debugging | Completed |
 | 8 | Requirement Analysis Agent and clarification handling | Completed |
-| 9 | Architecture Planning Agent | Upcoming |
+| 9 | Architecture Planning Agent | Implemented |
 | 10 | Approval-based Mule project generation | Planned |
 | 11 | Maven and MUnit validation | Planned |
 | 12 | Anypoint Platform integration | Planned |
 | 13 | Final Eclipse plugin enhancements and integration | Planned |
 | 14 | Full end-to-end validation | Planned |
 
+Phase 9 is marked Implemented rather than Completed because its automated tests use a mocked AI provider and it has not yet been validated against live models.
+
 ## Testing
 
-The Python backend includes unit tests, quality tests, provider integration tests and API-level validation.
+The Python backend includes unit tests, quality tests, provider integration tests, API-level validation and security regression tests.
+
+Run the full suite from the `ai-backend` directory:
+
+```powershell
+python -m unittest discover -p "test_*.py"
+```
 
 Latest recorded backend test result:
 
-**60/60 tests passed**
+**175/175 tests passed**
 
-Requirement Analysis testing includes:
+The automated tests use mocked AI providers and do not call any external AI service.
 
-- Requirement specification validation.
-- Clarification detection.
-- JSON response parsing.
-- Provider integration.
-- Requirement quality checks.
-- Missing information and evidence validation.
+Testing covers:
 
-Testing is performed incrementally as backend features are developed.
+- Requirement specification validation, clarification detection and quality checks.
+- JSON response parsing and provider integration.
+- Architecture plan schema, validation and API behavior.
+- Mule log analysis, debugging recommendations and sensitive-data redaction.
+- Mule flow analysis.
+- Security regression tests for the request guard, redaction of chat project context and rejection of unsafe XML.
+
+Scripts that need a running backend, a real API key or machine-specific paths are kept in `manual_tests/` and are not run by the automated suite.
+
+## Security
+
+- The backend binds to `127.0.0.1` only.
+- Requests are checked for a local `Host` header, and POST requests must be JSON.
+- API keys are held in memory only and are not written to disk.
+- Sensitive data is redacted from runtime logs and from project context sent to AI providers.
+- Mule XML is parsed with `defusedxml`, and DOCTYPE or ENTITY declarations are rejected.
 
 ## Development Principles
 
@@ -289,35 +355,17 @@ MADA follows these principles:
 
 **Development stage:** Active backend development
 
-**Latest completed milestone:** Requirement Analysis Agent
+**Latest completed milestone:** Architecture Planning Agent
 
-**Latest Git checkpoint:** `7f1bbb1`
+The Architecture Planning Agent has been implemented, integrated into the Python backend through `POST /analyze/architecture`, and validated with the backend test suite.
 
-**Commit message:** `Add evidence-based MuleSoft requirement analysis`
-
-The Requirement Analysis Agent has been implemented, integrated into the Python backend and validated with the backend test suite.
-
-The next development milestone is the Architecture Planning Agent.
+The next development milestone is approval-based Mule project generation.
 
 The development workflow prioritizes completing the Python backend before finalizing the Eclipse plugin and conducting full end-to-end integration testing.
 
 ## Roadmap
 
-### Upcoming: Architecture Planning Agent
-
-Convert structured requirement specifications into MuleSoft architecture blueprints covering:
-
-- API-led connectivity decisions.
-- Experience, Process and System API responsibilities.
-- Source and target connectivity.
-- Mule flows and subflows.
-- Connector configuration.
-- DataWeave transformation strategy.
-- Error handling and retry strategy.
-- Security architecture.
-- Architecture gaps and clarification questions.
-
-### Future: Approval-Based Mule Project Generation
+### Next: Approval-Based Mule Project Generation
 
 - Generate Mule XML and project structure.
 - Generate RAML and API specifications.
@@ -333,6 +381,12 @@ Convert structured requirement specifications into MuleSoft architecture bluepri
 - Application validation.
 - Anypoint Platform integration.
 - Deployment only after explicit developer approval.
+
+### Future: Quality and Integration
+
+- Validate the Architecture Planning Agent against live AI models.
+- Complete and test the Eclipse plugin against the hardened backend.
+- Full end-to-end validation.
 
 ## Long-Term Goal
 
