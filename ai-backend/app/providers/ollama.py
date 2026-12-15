@@ -84,6 +84,7 @@ class OllamaProvider:
             "stream": False,
             "options": {
                 "num_predict": output_limit,
+                "num_ctx": 8192,
                 "temperature": self.TEMPERATURE
             }
         }

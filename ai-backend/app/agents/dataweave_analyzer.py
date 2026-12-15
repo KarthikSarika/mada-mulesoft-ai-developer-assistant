@@ -1,7 +1,7 @@
-
 import json
 import re
 import xml.etree.ElementTree as ET
+from defusedxml import ElementTree as SafeET
 from pathlib import Path
 
 
@@ -69,7 +69,7 @@ class DataWeaveAnalyzer:
             # Remove leading whitespace before the XML declaration.
             content = content.lstrip()
 
-            return ET.fromstring(content)
+            return SafeET.fromstring(content)
 
         except ET.ParseError as error:
             raise ValueError(f"Invalid XML: {error}") from error

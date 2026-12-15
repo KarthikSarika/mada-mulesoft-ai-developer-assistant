@@ -1,6 +1,6 @@
-
 import json
 import xml.etree.ElementTree as ET
+from defusedxml import ElementTree as SafeET
 from pathlib import Path
 
 
@@ -427,7 +427,7 @@ class MuleXMLParser:
 
         try:
 
-            root = ET.fromstring(xml_content)
+            root = SafeET.fromstring(xml_content)
 
         except ET.ParseError as error:
 

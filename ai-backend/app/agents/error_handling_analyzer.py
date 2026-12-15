@@ -1,8 +1,8 @@
-
 import json
 import re
 import sys
 import xml.etree.ElementTree as ET
+from defusedxml import ElementTree as SafeET
 
 from pathlib import Path
 
@@ -101,7 +101,7 @@ class ErrorHandlingAnalyzer:
             content = path.read_text(encoding="utf-8-sig")
             content = content.lstrip()
 
-            return ET.fromstring(content)
+            return SafeET.fromstring(content)
 
         except ET.ParseError as error:
             raise ValueError(
@@ -345,7 +345,7 @@ class ErrorHandlingAnalyzer:
     def analyze_string(self, xml_content, application_name="Mule application"):
         """Analyze Mule XML content supplied as a string."""
         try:
-            root = ET.fromstring(xml_content)
+            root = SafeET.fromstring(xml_content)
         except ET.ParseError as error:
             raise ValueError(
                 f"Invalid Mule XML: {error}"

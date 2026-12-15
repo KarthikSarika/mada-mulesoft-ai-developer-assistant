@@ -1,4 +1,3 @@
-
 import json
 import tempfile
 from pathlib import Path
@@ -38,6 +37,8 @@ from app.agents.architecture_planning_agent import (
 
 HOST = "127.0.0.1"
 PORT = 8000
+
+ALLOWED_HOSTNAMES = {"127.0.0.1", "localhost"}
 
 MAX_REQUEST_SIZE = 12 * 1024 * 1024
 MAX_PROJECT_CONTEXT_CHARS = 12000
@@ -762,6 +763,41 @@ class MADARequestHandler(BaseHTTPRequestHandler):
         return data
 
     # --------------------------------------------------------
+    # REQUEST GUARD (blocks DNS rebinding and cross-site POSTs)
+    # --------------------------------------------------------
+
+    def request_is_allowed(self, require_json=False):
+
+        host_header = self.headers.get("Host", "")
+
+        hostname = host_header.rsplit(":", 1)[0] if ":" in host_header else host_header
+
+        if hostname.lower() not in ALLOWED_HOSTNAMES:
+
+            self.send_json(403, {
+                "error": "Forbidden host."
+            })
+
+            return False
+
+        if require_json:
+
+            content_type = (
+                self.headers.get("Content-Type", "")
+                .split(";")[0].strip().lower()
+            )
+
+            if content_type != "application/json":
+
+                self.send_json(415, {
+                    "error": "Content-Type must be application/json."
+                })
+
+                return False
+
+        return True
+
+    # --------------------------------------------------------
     # OPTIONS
     # --------------------------------------------------------
 
@@ -794,6 +830,9 @@ class MADARequestHandler(BaseHTTPRequestHandler):
 
         parsed_url = urlparse(self.path)
         path = parsed_url.path
+
+        if not self.request_is_allowed():
+            return
 
         # HEALTH CHECK
         if path == "/health":
@@ -883,6 +922,9 @@ class MADARequestHandler(BaseHTTPRequestHandler):
 
         parsed_url = urlparse(self.path)
         path = parsed_url.path
+
+        if not self.request_is_allowed(require_json=True):
+            return
 
         # CLEAR CHAT HISTORY
         if path == "/chat/clear":
@@ -1319,6 +1361,10 @@ class MADARequestHandler(BaseHTTPRequestHandler):
             project_context = project_context[
                 :MAX_PROJECT_CONTEXT_CHARS
             ]
+
+            project_context = MuleLogAnalyzer.redact_sensitive_data(
+                project_context
+            )
 
             user_content = message.strip()
 
